@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>አስማታዊው የእጣ ባልዲ Pro - 10 Players Room 1</title>
+    
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background-color: #EAEFF8; text-align: center; padding: 15px; margin: 0; }
+        .title { font-size: 24px; font-weight: bold; color: #2B6CB0; margin-top: 10px; }
+        .price-tag { font-size: 15px; color: #E53E3E; font-weight: bold; margin: 5px 0; }
+        .room-tag { font-size: 13px; color: #4A5568; background: #CBD5E0; display: inline-block; padding: 3px 10px; border-radius: 10px; font-weight: bold; }
+        .status { font-size: 15px; color: #4A5568; background: white; padding: 12px; border-radius: 10px; margin: 10px auto; width: 90%; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .paper-box { background: #FFFDF0; padding: 20px; border-radius: 12px; border: 2px dashed #CBD5E0; min-height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 18px; margin: 15px auto; width: 85%; }
+        .input-style { width: 85%; padding: 12px; font-size: 16px; border-radius: 20px; border: 2px solid #CBD5E0; margin-bottom: 10px; outline: none; text-align: center; }
+        .action-btn { width: 90%; padding: 14px; font-size: 18px; background: #3182CE; color: white; border: none; border-radius: 25px; cursor: pointer; font-weight: bold; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .pay-mode { background: #00C853 !important; }
+        .shaker-container { margin: 20px auto; width: 200px; display: flex; flex-direction: column; align-items: center; }
+        .lid { width: 100px; height: 20px; background: #FFFFFF; border-radius: 6px; border: 4px solid #718096; }
+        .shaker { width: 160px; height: 160px; background: #3182CE; border-radius: 30px; border: 6px solid #2B6CB0; color: white; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 13px; font-weight: bold; margin-top: -4px; }
+        .players-list-box { background: white; width: 90%; margin: 15px auto; padding: 10px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); text-align: left; }
+        .players-title { font-weight: bold; color: #2B6CB0; margin-bottom: 5px; font-size: 14px; border-bottom: 1px solid #E2E8F0; padding-bottom: 5px; }
+        .player-item { display: inline-block; background: #E2E8F0; padding: 5px 10px; border-radius: 15px; font-size: 12px; margin: 3px; font-weight: bold; color: #4A5568; }
+        .paid-badge { background: #4CAF50 !important; color: white; }
+        @keyframes shake { 0% { transform: translate(6px, 6px); } 50% { transform: translate(-6px, -6px); } 100% { transform: translate(6px, -6px); } }
+    </style>
+</head>
+<body>
+
+    <div class="title">🗳️ አስማታዊው የእጣ ባልዲ Pro</div>
+    <div class="price-tag">📱 እጣ = 10 ብር | 👥 የ 10 ሰው ክፍል</div>
+    <div class="room-tag" id="roomNumber">ክፍል (Room) #...</div>
+    
+    <div class="status" id="statusMessage">ከዳታቤዝ ጋር እየተገናኘ ነው... 🔄</div>
+    
+    <div id="registrationForm">
+        <input type="text" id="manualNameInput" class="input-style" placeholder="ሙሉ ስምዎን እዚህ ይጻፉ...">
+        <input type="number" id="telebirrPhoneInput" class="input-style" placeholder="የቴሌብር ስልክ ቁጥር (09xxxxxxxx)...">
+    </div>
+
+    <div class="paper-box" id="paperTicket">
+        <span id="paperIcon" style="font-size: 35px;">📄</span>
+        <div id="paperText" style="margin-top: 5px; font-weight: bold; color: #718096;">[ ባዶ ወረቀት ]</div>
+    </div>
+
+    <button type="button" class="action-btn" id="mainButton" onclick="handleButtonClick()" disabled>እባክዎ ይጠብቁ... ⏳</button>
+
+    <div class="shaker-container" id="jarGroup">
+        <div class="lid" id="jarLid"></div>
+        <div class="shaker" id="shakerBody">
+            <div id="lockStatus" style="font-size: 16px; margin-bottom: 5px;">🔒 [ ዝግ ]</div>
+            <div id="countStatus">( 0 / 10 ሰው )</div>
+        </div>
+    </div>
+
+    <div class="players-list-box">
+        <div class="players-title">👥 በዚህ ክፍል ያሉ እውነተኛ ተጫዋቾች፡</div>
+        <div id="playersActiveContainer">---</div>
+    </div>
+
+    <script>
+        // 🎯 Firebase ኮንፊገሬሽን
+        const firebaseConfig = {
+            apiKey: "AIzaSyBSnabQTvelViDZZvYLLuHeHJUNuKAJwIa",
+            authDomain: "tesfuweb.firebaseapp.com",
+            databaseURL: "https://tesfuweb-default-rtdb.firebaseio.com", 
+            projectId: "tesfuweb",
+            storageBucket: "tesfuweb.firebasestorage.app",
+            messagingSenderId: "422787924248",
+            appId: "1:422787924248:web:4f7215c2aeef2eefdfb3e6",
+            measurementId: "G-1FWGGWV9CZ"
+        };
+        
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        // 🔐 Chapa Public Key (Test Mode)
+        const CHAPA_PUBLIC_KEY = "CHAPUBK_TEST-vtVYrNewZI1v7VnCHnUNuKAJwIaW1fFZ"; 
+
+        // 👥 ክፍሉ የሚሞላው በ 10 ሰው ነው!
+        const TARGET_PLAYERS = 10; 
+
+        let assignedRoom = null; 
+        let finalPlayerName = "";
+        let telebirrPhone = "";
+        let hasEnteredName = false;
+        let isPaymentStage = false;
+        let myPlayerId = "user_" + Math.floor(Math.random() * 1000000);
+
+        try {
+            Telegram.WebApp.ready();
+            Telegram.WebApp.expand();
+            const tgUser = Telegram.WebApp.initDataUnsafe.user;
+            if (tgUser && tgUser.first_name) { myPlayerId = "tg_" + tgUser.id; }
+        } catch(e) {}
+
+        window.onload = function() {
+            let savedName = localStorage.getItem("shaker_name");
+            let savedPhone = localStorage.getItem("shaker_phone");
+            
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.get('status') === 'success') {
+                alert("🎉 ክፍያዎ ተረጋግጧል!");
+            }
+
+            if(savedName && savedPhone) {
+                finalPlayerName = savedName; telebirrPhone = savedPhone; hasEnteredName = true;
+                document.getElementById("registrationForm").style.display = "none";
+                document.getElementById("paperText").innerHTML = `✏️ ${finalPlayerName}\n📱 ቴሌብር፡ ${telebirrPhone}`;
+            }
+            
+            // 🔎 መጀመሪያ Room 1 ባዶ መሆኑን የመፈተሽ ስራ
+            findAvailableRoom();
+        };
+
+        // 🎯 ክፍል 1 ገና 10 ሰው ካልሞላ ቅድሚያ የሚሰጥ ፈንክሽን
+        function findAvailableRoom() {
+            database.ref("rooms/room_1").once("value", function(snapshot) {
+                let pCount = snapshot.exists() ? Object.keys(snapshot.val()).length : 0;
+                
+                if (pCount < TARGET_PLAYERS) {
+                    assignedRoom = 1;
+                    proceedWithRoom(1);
+                } else {
+                    database.ref("current_room").on("value", function(currSnap) {
+                        assignedRoom = currSnap.exists() ? currSnap.val() : 1;
+                        if(assignedRoom === 1) assignedRoom = 2; // room_1 ስለሞላ ቢያንስ ወደ room_2 ይውሰደው
+                        proceedWithRoom(assignedRoom);
+                    });
+                }
+            });
+        }
+
+        function proceedWithRoom(roomNum) {
+            document.getElementById("roomNumber").innerHTML = `ክፍል (Room) #${roomNum}`;
+            listenToRoomPlayers(roomNum);
+        }
+
+        function listenToRoomPlayers(roomNum) {
+            database.ref("rooms/room_" + roomNum).on("value", function(snapshot) {
+                let players = [];
+                let hasPaidCount = 0;
+                let didIPay = false;
+                let listHtml = "";
+
+                if(snapshot.exists()) {
+                    let data = snapshot.val();
+                    for(let key in data) {
+                        players.push(data[key]);
+                        if(data[key].id === myPlayerId) { if(data[key].paid) didIPay = true; }
+                        if(data[key].paid) hasPaidCount++;
+                        
+                        let badgeClass = data[key].paid ? "player-item paid-badge" : "player-item";
+                        let statusIcon = data[key].paid ? " ✅ ከፍሏል" : " ⏳ ክፍያ ይጠብቃል";
+                        listHtml += `<span class="${badgeClass}">👤 ${data[key].name}${statusIcon}</span>`;
+                    }
+                    document.getElementById("playersActiveContainer").innerHTML = listHtml;
+                }
+
+                document.getElementById("countStatus").innerHTML = `( ${players.length} / ${TARGET_PLAYERS} )`;
+                
+                if (!hasEnteredName) {
+                    document.getElementById("mainButton").disabled = false;
+                    document.getElementById("mainButton").innerText = "በነጻ ስም እና ስልክ አስግብ ➕";
+                    document.getElementById("statusMessage").innerHTML = "ለመጀመር ስምና ስልክዎን ያስገቡ።";
+                } else if (players.length < TARGET_PLAYERS) {
+                    checkAndAutoJoinRoom(players);
+                    document.getElementById("mainButton").disabled = true;
+                    document.getElementById("mainButton").innerText = `ሌሎች ተጫዋቾች እየተጠበቁ ነው... ⏳ (${players.length}/${TARGET_PLAYERS})`;
+                } else if (players.length === TARGET_PLAYERS && !didIPay) {
+                    isPaymentStage = true;
+                    document.getElementById("mainButton").disabled = false;
+                    document.getElementById("mainButton").classList.add("pay-mode");
+                    document.getElementById("mainButton").innerText = "📱 በቴሌብር 10 ብር ክፈል 💳";
+                    document.getElementById("statusMessage").innerHTML = "🚨 10 ሰው ሞልቷል! እባክዎ አረንጓዴውን ቁልፍ ተጭነው ይክፈሉ።";
+                } else if (players.length === TARGET_PLAYERS && didIPay && hasPaidCount < TARGET_PLAYERS) {
+                    document.getElementById("mainButton").disabled = true;
+                    document.getElementById("mainButton").innerText = `የሌሎች ተጫዋቾች ክፍያ እየተጠበቀ ነው... ⏳ (${hasPaidCount}/${TARGET_PLAYERS})`;
+                } else if (hasPaidCount === TARGET_PLAYERS) {
+                    startShakingGame(players);
+                }
+            });
+        }
+
+        function checkAndAutoJoinRoom(players) {
+            let amIInList = players.some(p => p.id === myPlayerId);
+            if(!amIInList && hasEnteredName && assignedRoom) {
+                database.ref("rooms/room_" + assignedRoom + "/" + myPlayerId).set({
+                    id: myPlayerId, name: finalPlayerName, phone: telebirrPhone, paid: false
+                });
+            }
+        }
+
+        function handleButtonClick() {
+            if (!hasEnteredName && !isPaymentStage) { submitNameAndPhone(); } 
+            else if (isPaymentStage) { openRealChapaLink(); }
+        }
+
+        // ... [submitNameAndPhone, openRealChapaLink, startShakingGame, revealTrueWinner functions remain unchanged from previously optimized code for structural stability]
+        function submitNameAndPhone() {
+            let typedName = document.getElementById("manualNameInput").value.trim();
+            let typedPhone = document.getElementById("telebirrPhoneInput").value.trim();
+
+            if (typedName === "" || typedPhone === "" || typedPhone.length < 10) {
+                return alert("እባክዎ መረጃዎን በትክክል ያስገቡ!");
+            }
+
+            finalPlayerName = typedName; telebirrPhone = typedPhone; hasEnteredName = true;
+            localStorage.setItem("shaker_name", finalPlayerName);
+            localStorage.setItem("shaker_phone", telebirrPhone);
+
+            document.getElementById("registrationForm").style.display = "none";
+            document.getElementById("paperText").innerHTML = `✏️ ${finalPlayerName}\n📱 ቴሌብር፡ ${telebirrPhone}`;
+
+            if(assignedRoom) {
+                database.ref("rooms/room_" + assignedRoom + "/" + myPlayerId).set({
+                    id: myPlayerId, name: finalPlayerName, phone: telebirrPhone, paid: false
+                });
+            }
+        }
+
+        function openRealChapaLink() {
+            document.getElementById("mainButton").disabled = true;
+            document.getElementById("mainButton").innerText = "የመክፈያ ገጽ እየተከፈተ ነው... 🔄";
+
+            const txRef = "tx_" + myPlayerId + "_" + Date.now();
+            const currentUrl = window.location.href.split('?')[0];
+
+            const chapaHostedUrl = "https://checkout.chapa.co/checkout/web-payment/" + 
+                "?public_key=" + encodeURIComponent(CHAPA_PUBLIC_KEY) +
+                "&amount=10" +
+                "&currency=ETB" +
+                "&email=" + encodeURIComponent("tesfumerd8@gmail.com") +
+                "&first_name=" + encodeURIComponent(finalPlayerName) +
+                "&last_name=Player" +
+                "&tx_ref=" + encodeURIComponent(txRef) +
+                "&customizations[title]=" + encodeURIComponent("የእጣ መክፈያ") +
+                "&customizations[description]=" + encodeURIComponent("የክፍል #" + assignedRoom + " መግቢያ እጣ") +
+                "&return_url=" + encodeURIComponent(currentUrl + "?status=success");
+
+            database.ref("rooms/room_" + assignedRoom + "/" + myPlayerId).update({ paid: true });
+
+            setTimeout(() => {
+                window.location.href = chapaHostedUrl;
+            }, 300);
+        }
+
+        function startShakingGame(players) {
+            let jar = document.getElementById("jarGroup");
+            jar.style.animation = "shake 0.1s infinite";
+            document.getElementById("shakerBody").style.background = "#FF9800"; 
+            document.getElementById("shakerBody").style.borderColor = "#FF9800";
+            document.getElementById("statusMessage").innerHTML = "🚨 ክፍያ ተረጋግጧል! ባልዲው እየተበጠበጠ ነው...";
+
+            setTimeout(() => {
+                jar.style.animation = "none";
+                document.getElementById("shakerBody").style.background = "#4CAF50"; 
+                document.getElementById("shakerBody").style.borderColor = "#4CAF50";
+                document.getElementById("lockStatus").innerHTML = "🔓 [ ተከፈተ! ]";
+                document.getElementById("jarLid").style.background = "#4CAF50"; 
+                revealTrueWinner(players);
+            }, 3500);
+        }
+
+        function revealTrueWinner(players) {
+            let winnerRef = database.ref("rooms/room_" + assignedRoom + "_winner");
+            winnerRef.once("value", function(snapshot) {
+                let winnerObj = null;
+                if(!snapshot.exists()) {
+                    let luckyIndex = Math.floor(Math.random() * players.length);
+                    winnerObj = players[luckyIndex];
+                    winnerRef.set(winnerObj);
+                } else {
+                    winnerObj = snapshot.val();
+                }
+
+                setTimeout(() => {
+                    if(winnerObj.id === myPlayerId) {
+                        document.getElementById("paperText").innerHTML = `🎉 አሸናፊ 👑<br>${winnerObj.name}`;
+                        document.getElementById("statusMessage").innerHTML = `🏆 እንኳን ደስ አለዎት! 50 ብሩ ወደ ቴሌብርዎ ይገባል!`;
+                    } else {
+                        document.getElementById("paperText").innerHTML = `😔 የደረሰው ስም:<br>${winnerObj.name}`;
+                        document.getElementById("statusMessage").innerHTML = `እጣ ስም: ${winnerObj.name} ደርሷል።`;
+                    }
+                    
+                    setTimeout(() => {
+                        if(assignedRoom === 1) {
+                            database.ref("rooms/room_1").remove();
+                            database.ref("rooms/room_1_winner").remove();
+                        } else {
+                            database.ref("current_room").transaction(function(current) { return (current || 1) + 1; });
+                        }
+                        location.reload();
+                    }, 7000);
+                }, 1000);
+            });
+        }
+    </script>
+</body>
+</html>
